@@ -38,7 +38,6 @@ import nirmal.auric.music.R
 import nirmal.auric.music.constants.AudioNormalizationKey
 import nirmal.auric.music.constants.AudioOffload
 import nirmal.auric.music.constants.AudioQuality
-import nirmal.auric.music.constants.AudioQualityKey
 import nirmal.auric.music.constants.PlaybackSource
 import nirmal.auric.music.constants.PlaybackSourceKey
 import nirmal.auric.music.constants.SaavnQuality
@@ -98,9 +97,13 @@ fun PlayerSettings(
 highlightKey: String? = null) {
     val scrollState = androidx.compose.foundation.rememberScrollState()
 
-    val (audioQuality, onAudioQualityChange) = rememberEnumPreference(
-        AudioQualityKey,
-        defaultValue = AudioQuality.OPUS
+    val (audioQualityWifi, onAudioQualityWifiChange) = rememberEnumPreference(
+        nirmal.auric.music.constants.AudioQualityWifiKey,
+        defaultValue = AudioQuality.HIGH
+    )
+    val (audioQualityMobile, onAudioQualityMobileChange) = rememberEnumPreference(
+        nirmal.auric.music.constants.AudioQualityMobileKey,
+        defaultValue = AudioQuality.MEDIUM
     )
 
     val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
@@ -248,7 +251,8 @@ highlightKey: String? = null) {
         defaultValue = 1f
     )
 
-    var showAudioQualityDialog by remember { mutableStateOf(false) }
+    var showWifiQualityDialog by remember { mutableStateOf(false) }
+    var showMobileQualityDialog by remember { mutableStateOf(false) }
     var showDownloadQualityDialog by remember { mutableStateOf(false) }
     var showPlaybackEngineDialog by remember { mutableStateOf(false) }
     var showPlaybackSourceDialog by remember { mutableStateOf(false) }
@@ -272,25 +276,33 @@ highlightKey: String? = null) {
         defaultValue = nirmal.auric.music.constants.DownloadQuality.YOUTUBE
     )
 
-    if (showAudioQualityDialog) {
+    if (showWifiQualityDialog) {
         EnumDialog(
-            onDismiss = { showAudioQualityDialog = false },
+            onDismiss = { showWifiQualityDialog = false },
             onSelect = {
-                onAudioQualityChange(it)
-                showAudioQualityDialog = false
+                onAudioQualityWifiChange(it)
+                showWifiQualityDialog = false
             },
-            title = stringResource(R.string.audio_quality),
-            current = audioQuality,
-            values = listOf(AudioQuality.OPUS),
-            valueText = {
-                when (it) {
-                    AudioQuality.OPUS -> "Opus"
-                    else -> ""
-                }
+            title = "Wi-Fi quality",
+            current = audioQualityWifi,
+            values = listOf(AudioQuality.HIGH, AudioQuality.MEDIUM, AudioQuality.LOW),
+            valueText = { audioQualityLabel(it) },
+            valueDescription = { "" }
+        )
+    }
+
+    if (showMobileQualityDialog) {
+        EnumDialog(
+            onDismiss = { showMobileQualityDialog = false },
+            onSelect = {
+                onAudioQualityMobileChange(it)
+                showMobileQualityDialog = false
             },
-            valueDescription = {
-                ""
-            }
+            title = "Mobile data quality",
+            current = audioQualityMobile,
+            values = listOf(AudioQuality.HIGH, AudioQuality.MEDIUM, AudioQuality.LOW),
+            valueText = { audioQualityLabel(it) },
+            valueDescription = { "" }
         )
     }
 
@@ -451,7 +463,7 @@ highlightKey: String? = null) {
                     isHighlighted = (highlightKey == "Data Saver Mode (Beta)"),
                     icon = painterResource(R.drawable.offline),
                     title = { Text("Data Saver Mode (Beta)") },
-                    description = { Text("Disable lyrics, videos, preloading, background syncs, and force Opus audio to save data.") },
+                    description = { Text("Disable lyrics, videos, preloading, background syncs, and force the lowest audio quality to save data.") },
                     trailingContent = {
                         Switch(
                             checked = dataSaverEnabled,
@@ -478,18 +490,18 @@ highlightKey: String? = null) {
             title = stringResource(R.string.player),
             items = buildList {
                 add(Material3SettingsItem(
-    isHighlighted = (highlightKey == stringResource(R.string.audio_quality)),
+                    isHighlighted = (highlightKey == "Wi-Fi quality"),
                     icon = painterResource(R.drawable.graphic_eq),
-                    title = { Text(stringResource(R.string.audio_quality)) },
-                    description = {
-                        Text(
-                            when (audioQuality) {
-                                AudioQuality.OPUS -> "Opus"
-                                else -> "Opus"
-                            }
-                        )
-                    },
-                    onClick = null
+                    title = { Text("Wi-Fi quality") },
+                    description = { Text(audioQualityLabel(audioQualityWifi)) },
+                    onClick = { showWifiQualityDialog = true }
+                ))
+                add(Material3SettingsItem(
+                    isHighlighted = (highlightKey == "Mobile data quality"),
+                    icon = painterResource(R.drawable.offline),
+                    title = { Text("Mobile data quality") },
+                    description = { Text(audioQualityLabel(audioQualityMobile)) },
+                    onClick = { showMobileQualityDialog = true }
                 ))
                 
                 add(Material3SettingsItem(
@@ -605,8 +617,8 @@ highlightKey: String? = null) {
                                 Slider(
                                     value = crossfadeDuration,
                                     onValueChange = onCrossfadeDurationChange,
-                                    valueRange = 1f..15f,
-                                    steps = 14
+                                    valueRange = 1f..12f,
+                                    steps = 10
                                 )
                             }
                         }
@@ -1343,4 +1355,10 @@ highlightKey: String? = null) {
             }
         }
     )
+}
+
+private fun audioQualityLabel(quality: AudioQuality): String = when (quality) {
+    AudioQuality.LOW -> "Low"
+    AudioQuality.MEDIUM -> "Medium"
+    AudioQuality.HIGH, AudioQuality.OPUS -> "High"
 }

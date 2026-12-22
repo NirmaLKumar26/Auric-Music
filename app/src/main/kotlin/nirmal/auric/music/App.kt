@@ -276,7 +276,8 @@ class App : Application(), SingletonImageLoader.Factory {
             dataStore.data.map { (try { it[MaxImageCacheSizeKey] } catch(e: Exception) { null }) ?: 512 }.first()
         }
         return ImageLoader.Builder(this).apply {
-            crossfade(true)
+            // Crossfades decode a second frame for every thumbnail and hitch while scrolling.
+            crossfade(false)
             allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             
             memoryCache {

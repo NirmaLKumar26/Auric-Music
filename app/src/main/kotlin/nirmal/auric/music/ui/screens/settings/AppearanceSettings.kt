@@ -185,11 +185,11 @@ highlightKey: String? = null) {
 
     val (useNewPlayerDesign, onUseNewPlayerDesignChange) = rememberPreference(
         UseNewPlayerDesignKey,
-        defaultValue = false
+        defaultValue = true
     )
     val (showCodecOnPlayer, onShowCodecOnPlayerChange) = rememberPreference(
         nirmal.auric.music.constants.ShowCodecOnPlayerKey,
-        defaultValue = false
+        defaultValue = true
     )
     val (hidePlayerSlider, onHidePlayerSliderChange) = rememberPreference(
         nirmal.auric.music.constants.HidePlayerSliderKey,

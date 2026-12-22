@@ -105,10 +105,16 @@ val SelectedYtmPlaylistsKey = stringPreferencesKey("selectedYtmPlaylists")
 
 val ShowAudioFallbackToastKey = booleanPreferencesKey("show_audio_fallback_toast")
 val AudioQualityKey = stringPreferencesKey("audioQuality")
+val AudioQualityWifiKey = stringPreferencesKey("audioQualityWifi")
+val AudioQualityMobileKey = stringPreferencesKey("audioQualityMobile")
 val IpVersionKey = stringPreferencesKey("ipVersion")
 
 enum class AudioQuality {
+    /** Legacy stored value. Treated as [HIGH]. */
     OPUS,
+    HIGH,
+    MEDIUM,
+    LOW,
 }
 
 val DownloadQualityKey = stringPreferencesKey("downloadQuality")
@@ -852,4 +858,6 @@ val LiquidGlassDepthEffectKey = booleanPreferencesKey("liquidGlassDepthEffect")
 val LiquidGlassPlayerEnabledKey = booleanPreferencesKey("liquidGlassPlayerEnabled")
 val LiquidGlassMiniPlayerEnabledKey = booleanPreferencesKey("liquidGlassMiniPlayerEnabled")
 val LiquidGlassNavBarEnabledKey = booleanPreferencesKey("liquidGlassNavBarEnabled")
+val ReduceDynamicBlurKey = booleanPreferencesKey("reduceDynamicBlur")
+val FullBleedDetailArtworkKey = booleanPreferencesKey("fullBleedDetailArtwork")
 val UseFloatingNavBarKey = booleanPreferencesKey("useFloatingNavBar")

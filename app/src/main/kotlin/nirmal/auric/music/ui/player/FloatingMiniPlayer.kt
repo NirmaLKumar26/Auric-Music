@@ -101,8 +101,8 @@ fun FloatingMiniPlayer(
         (600 / (1f + exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
     }
 
-    val artSize = if (isInline) 32.dp else 44.dp
-    val artCornerRadius = if (isInline) 8.dp else 10.dp
+    val artSize = if (isInline) 32.dp else 40.dp
+    val artCornerRadius = 8.dp
     val controlSize = if (isInline) 32.dp else 40.dp
 
     // iOS 26 style press response: the whole glass pill grows slightly while touched.
@@ -253,10 +253,12 @@ fun FloatingMiniPlayer(
                     painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
                     contentDescription = null,
                     tint = contentColor,
+                    modifier = Modifier.size(if (isInline) 22.dp else 28.dp),
                 )
             }
 
             if (!isInline) {
+                Spacer(Modifier.width(8.dp))
                 IconButton(
                     onClick = { playerConnection.player.seekToNext() },
                     modifier = Modifier.size(controlSize),
@@ -265,6 +267,7 @@ fun FloatingMiniPlayer(
                         painter = painterResource(R.drawable.skip_next),
                         contentDescription = null,
                         tint = contentColor,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }

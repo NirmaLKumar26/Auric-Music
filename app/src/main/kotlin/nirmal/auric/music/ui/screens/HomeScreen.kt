@@ -1,10 +1,6 @@
 package nirmal.auric.music.ui.screens
 
-import android.content.Intent
-import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +12,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -48,14 +43,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -80,13 +78,19 @@ import nirmal.auric.music.db.entities.LocalItem
 import nirmal.auric.music.db.entities.Playlist
 import nirmal.auric.music.db.entities.Song
 import nirmal.auric.music.models.toMediaMetadata
+import nirmal.auric.music.extensions.toMediaItem
+import nirmal.auric.music.playback.queues.ListQueue
 import nirmal.auric.music.playback.queues.YouTubeQueue
+import nirmal.auric.music.ui.component.HomeFeaturedCard
 import nirmal.auric.music.ui.component.HomeLanguageChip
-import nirmal.auric.music.ui.component.HomePosterTile
 import nirmal.auric.music.ui.component.HomeRail
 import nirmal.auric.music.ui.component.HomeRailRow
 import nirmal.auric.music.ui.component.HomeRailTile
+import nirmal.auric.music.ui.component.HomeSongColumnItem
+import nirmal.auric.music.ui.component.HomeSongColumns
 import nirmal.auric.music.ui.component.HomeSectionTitle
+import nirmal.auric.music.ui.component.HomeTopPick
+import nirmal.auric.music.ui.component.HomeTopPicks
 import nirmal.auric.music.ui.component.LocalMenuState
 import nirmal.auric.music.ui.component.shimmer.GridItemPlaceHolder
 import nirmal.auric.music.ui.component.shimmer.ShimmerHost
@@ -152,12 +156,12 @@ fun HomeScreen(
     val dailyDiscover by viewModel.dailyDiscover.collectAsStateWithLifecycle()
     val communityPlaylists by viewModel.communityPlaylists.collectAsStateWithLifecycle()
     val trendingPlaylists by viewModel.trendingPlaylists.collectAsStateWithLifecycle()
+    val languageFilterActive by viewModel.languageFilterActive.collectAsStateWithLifecycle()
+    val languageShelves by viewModel.languageShelves.collectAsStateWithLifecycle()
     val speedDialItems by viewModel.speedDialItems.collectAsStateWithLifecycle()
     val selectedChip by viewModel.selectedChip.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-    val accountName by viewModel.accountName.collectAsStateWithLifecycle()
-    val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val preferredHomeLanguages by remember {
         context.dataStore.data
@@ -170,26 +174,8 @@ fun HomeScreen(
     val lazylistState = rememberLazyListState()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop = backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
-    val displayName = remember(isLoggedIn, accountName) {
-        when {
-            isLoggedIn && accountName.isNotBlank() && accountName != "Guest" -> accountName.substringBefore(" ")
-            else -> "there"
-        }
-    }
     val visibleLanguages = remember(preferredHomeLanguages) {
-        if (preferredHomeLanguages.isEmpty()) {
-            HomeLanguage.All
-        } else {
-            HomeLanguage.All.filter { it.code in preferredHomeLanguages }
-        }
-    }
-    val voiceSearch = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) {
-            navController.navigate("search/${URLEncoder.encode(spoken, "UTF-8")}")
-        }
+        HomeLanguage.All.filter { it.code in preferredHomeLanguages }
     }
 
     LaunchedEffect(scrollToTop?.value) {
@@ -201,6 +187,7 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         snapshotFlow { lazylistState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .distinctUntilChanged()
             .collect { lastVisibleIndex ->
                 val len = lazylistState.layoutInfo.totalItemsCount
                 if (lastVisibleIndex != null && len > 6 && lastVisibleIndex >= len - 2) {
@@ -215,18 +202,37 @@ fun HomeScreen(
         BackHandler { viewModel.toggleChip(selectedChip) }
     }
 
-    fun playLocal(item: LocalItem) {
+    fun playLocal(item: LocalItem, row: List<Song> = emptyList()) {
         if (item is Song) {
-            if (item.id == mediaMetadata?.id) playerConnection.togglePlayPause()
-            else playerConnection.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
+            if (item.id == mediaMetadata?.id) {
+                playerConnection.togglePlayPause()
+                return
+            }
+            val songs = (row + item).distinctBy { it.id }
+            val index = songs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+            playerConnection.playQueue(
+                ListQueue(
+                    items = songs.map { it.toMediaItem() },
+                    startIndex = index,
+                ),
+                appendRadio = true,
+            )
         }
     }
 
-    fun playYt(item: YTItem) {
+    fun playYt(item: YTItem, row: List<YTItem> = emptyList()) {
         when (item) {
-            is SongItem -> playerConnection.playQueue(
-                YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata())
-            )
+            is SongItem -> {
+                val songs = (row.filterIsInstance<SongItem>() + item).distinctBy { it.id }
+                val index = songs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                playerConnection.playQueue(
+                    ListQueue(
+                        items = songs.map { it.toMediaItem() },
+                        startIndex = index,
+                    ),
+                    appendRadio = true,
+                )
+            }
             is AlbumItem -> if (item.id.isSaavnMediaId()) {
                 navController.navigate("saavn/album/${URLEncoder.encode(item.id.removePrefix("saavn:album:"), "UTF-8")}")
             } else {
@@ -283,70 +289,99 @@ fun HomeScreen(
             )
         }
     ) {
+        val windowInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
         LazyColumn(
             state = lazylistState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            contentPadding = PaddingValues(
+                start = windowInsets.calculateStartPadding(layoutDirection),
+                top = windowInsets.calculateTopPadding(),
+                end = windowInsets.calculateEndPadding(layoutDirection),
+                bottom = windowInsets.calculateBottomPadding(),
+            ),
         ) {
             item(key = "header", contentType = "header") {
-                HomeGreetingHeader(
-                    name = displayName,
-                    imageUrl = if (isLoggedIn) accountImageUrl else null,
-                )
-            }
-
-            item(key = "search", contentType = "search") {
-                HomeSearchBar(
-                    onSearchClick = { navController.navigate(Screens.Search.route) },
-                    onVoiceClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search songs")
-                        }
-                        runCatching { voiceSearch.launch(intent) }
-                            .onFailure { navController.navigate(Screens.Search.route) }
-                    },
-                )
+                HomeGreeting()
             }
 
             if (!isLoggedIn) {
                 item(key = "sign_in_personalization", contentType = "account") {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                    ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Text(
-                                text = stringResource(R.string.personalize_with_google),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = stringResource(R.string.personalize_with_google_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                            )
-                            Button(onClick = { navController.navigate("login") }) {
-                                Text(stringResource(R.string.action_login))
-                            }
-                        }
-                    }
+                    HomeSignInBanner(onSignIn = { navController.navigate("login") })
                 }
             }
 
-            if (trendingPlaylists.isNotEmpty()) {
-                item(key = "trending", contentType = "posters") {
-                    Column {
-                        HomeSectionTitle(title = stringResource(R.string.trending_playlist))
+            item(key = "top_picks", contentType = "top_picks") {
+                val madeForYou = stringResource(R.string.home_made_for_you)
+                val picks = buildList {
+                    keepListening.orEmpty().take(4).forEach { item ->
+                        val title = when (item) {
+                            is Song -> item.title
+                            is Album -> item.title
+                            is Artist -> item.title
+                            is Playlist -> item.title
+                        }
+                        val subtitle = localSubtitle(item)
+                        add(
+                            HomeTopPick(
+                                key = "keep_${item.id}",
+                                eyebrow = madeForYou,
+                                title = title,
+                                subtitle = subtitle,
+                                thumbnailUrl = item.thumbnailUrl,
+                                onClick = {
+                                    when (item) {
+                                        is Song -> playLocal(item)
+                                        is Album -> navController.navigate("album/${item.id}")
+                                        is Artist -> navController.navigate("artist/${item.id}")
+                                        is Playlist -> {}
+                                    }
+                                },
+                                onLongClick = { openLocalMenu(item) },
+                            )
+                        )
+                    }
+                    if (!languageFilterActive) explorePage?.newReleaseAlbums.orEmpty().take(4).forEach { album ->
+                        val artist = album.artists?.joinToString { it.name }.orEmpty()
+                        add(
+                            HomeTopPick(
+                                key = "new_${album.id}",
+                                eyebrow = if (artist.isBlank()) madeForYou else stringResource(R.string.home_new_from, artist),
+                                title = album.title,
+                                subtitle = artist.ifBlank { null },
+                                thumbnailUrl = album.thumbnail,
+                                onClick = { playYt(album) },
+                                onLongClick = { openYtMenu(album) },
+                            )
+                        )
+                    }
+                }
+                val shown = picks.distinctBy { it.key }.take(8)
+                val featuredPick = shown.firstOrNull()?.takeIf { !languageFilterActive }
+                if (featuredPick != null) {
+                    HomeFeaturedCard(
+                        eyebrow = featuredPick.eyebrow,
+                        title = featuredPick.title,
+                        subtitle = featuredPick.subtitle,
+                        thumbnailUrl = featuredPick.thumbnailUrl,
+                        onClick = featuredPick.onClick,
+                        onLongClick = featuredPick.onLongClick,
+                    )
+                }
+                HomeTopPicks(
+                    title = stringResource(R.string.home_top_picks),
+                    picks = if (featuredPick != null) shown.drop(1) else shown,
+                )
+            }
+
+            if (!languageFilterActive && trendingPlaylists.isNotEmpty()) {
+                item(key = "trending", contentType = "rail") {
+                    HomeRail(title = stringResource(R.string.trending_playlist)) {
                         HomeRailRow(
                             items = trendingPlaylists,
                             key = { it.id },
                         ) { item ->
-                            HomePosterTile(
+                            HomeRailTile(
                                 title = item.title,
                                 subtitle = item.author?.name,
                                 thumbnailUrl = item.thumbnail,
@@ -360,23 +395,67 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "languages", contentType = "languages") {
-                Column {
-                    HomeSectionTitle(
-                        title = stringResource(R.string.home_languages),
-                        actionText = stringResource(R.string.edit),
-                        onActionClick = { navController.navigate("settings/content") },
-                    )
-                    HomeRailRow(
-                        items = visibleLanguages,
-                        key = { it.code },
-                    ) { language ->
-                        HomeLanguageChip(
-                            language = language,
-                            modifier = Modifier.clickable {
-                                navController.navigate("language/${language.code}")
-                            },
+            if (languageFilterActive) {
+                languageShelves.forEachIndexed { index, section ->
+                    val items = section.items.distinctBy { it.id }
+                    val featured = items.firstOrNull()?.takeIf { index == 0 }
+                    val rowItems = if (featured != null) items.drop(1) else items
+                    if (featured != null) {
+                        item(key = "lang_hero_${section.title}", contentType = "hero") {
+                            HomeFeaturedCard(
+                                eyebrow = section.title,
+                                title = featured.title,
+                                subtitle = ytSubtitle(featured),
+                                thumbnailUrl = featured.thumbnail,
+                                onClick = { playYt(featured, items) },
+                                onLongClick = { openYtMenu(featured) },
+                            )
+                        }
+                    }
+                    if (rowItems.isNotEmpty()) {
+                        item(key = "lang_${index}_${section.title}", contentType = "rail") {
+                            HomeRail(title = section.title, showTitle = featured == null) {
+                                HomeRailRow(
+                                    items = rowItems,
+                                    key = { it.id },
+                                ) { item ->
+                                    HomeRailTile(
+                                        title = item.title,
+                                        subtitle = ytSubtitle(item),
+                                        thumbnailUrl = item.thumbnail,
+                                        isCircle = item is ArtistItem,
+                                        isActive = item.id == mediaMetadata?.id,
+                                        modifier = Modifier.combinedClickable(
+                                            onClick = { playYt(item, items) },
+                                            onLongClick = { openYtMenu(item) },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (visibleLanguages.isNotEmpty()) {
+                item(key = "languages", contentType = "languages") {
+                    Column {
+                        HomeSectionTitle(
+                            title = stringResource(R.string.home_languages),
+                            actionText = stringResource(R.string.edit),
+                            onActionClick = { navController.navigate("settings/content") },
                         )
+                        HomeRailRow(
+                            items = visibleLanguages,
+                            key = { it.code },
+                        ) { language ->
+                            HomeLanguageChip(
+                                language = language,
+                                modifier = Modifier.clickable {
+                                    navController.navigate("language/${language.code}")
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -404,7 +483,7 @@ fun HomeScreen(
                 }
             }
 
-            aiRecommendedPlaylist?.takeIf { it.second.isNotEmpty() }?.let { (playlist, songs) ->
+aiRecommendedPlaylist?.takeIf { it.second.isNotEmpty() }?.let { (playlist, songs) ->
                 item(key = "ai", contentType = "rail") {
                     HomeRail(
                         title = playlist.title,
@@ -417,7 +496,7 @@ fun HomeScreen(
                                 thumbnailUrl = song.thumbnailUrl,
                                 isActive = song.id == mediaMetadata?.id,
                                 modifier = Modifier.combinedClickable(
-                                    onClick = { playLocal(song) },
+                                    onClick = { playLocal(song, songs) },
                                     onLongClick = { openLocalMenu(song) },
                                 ),
                             )
@@ -427,22 +506,45 @@ fun HomeScreen(
             }
 
             quickPicks?.takeIf { it.isNotEmpty() }?.let { picks ->
-                item(key = "quick_picks", contentType = "rail") {
-                    HomeRail(title = stringResource(R.string.quick_picks)) {
-                        HomeRailRow(
-                            items = picks.distinctBy { it.id },
-                            key = { it.id },
-                        ) { song ->
-                            HomeRailTile(
+                item(key = "quick_picks", contentType = "songs") {
+                    HomeSongColumns(
+                        title = stringResource(R.string.quick_picks),
+                        items = picks.distinctBy { it.id }.map { song ->
+                            HomeSongColumnItem(
+                                key = song.id,
                                 title = song.title,
                                 subtitle = localSubtitle(song),
                                 thumbnailUrl = song.thumbnailUrl,
-                                isActive = song.id == mediaMetadata?.id,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = { playLocal(song) },
-                                    onLongClick = { openLocalMenu(song) },
-                                ),
+                                active = song.id == mediaMetadata?.id,
+                                onClick = { playLocal(song, picks) },
+                                onLongClick = { openLocalMenu(song) },
                             )
+                        },
+                    )
+                }
+            }
+
+if (!languageFilterActive) explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
+                item(key = "moods", contentType = "moods") {
+                    HomeRail(
+                        title = stringResource(R.string.mood_and_genres),
+                        onTitleClick = { navController.navigate("mood_and_genres") },
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(moods, key = { it.title }) { mood ->
+                                MoodAndGenresButton(
+                                    title = mood.title,
+                                    onClick = {
+                                        navController.navigate(
+                                            "youtube_browse/${mood.endpoint.browseId}?params=${mood.endpoint.params}"
+                                        )
+                                    },
+                                    modifier = Modifier.width(150.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -478,7 +580,7 @@ fun HomeScreen(
                 }
             }
 
-            accountPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
+accountPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
                 item(key = "account_playlists", contentType = "rail") {
                     HomeRail(title = stringResource(R.string.playlists)) {
                         HomeRailRow(
@@ -500,28 +602,25 @@ fun HomeScreen(
             }
 
             forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { songs ->
-                item(key = "forgotten", contentType = "rail") {
-                    HomeRail(title = stringResource(R.string.forgotten_favorites)) {
-                        HomeRailRow(
-                            items = songs.distinctBy { it.id },
-                            key = { it.id },
-                        ) { song ->
-                            HomeRailTile(
+                item(key = "forgotten", contentType = "songs") {
+                    HomeSongColumns(
+                        title = stringResource(R.string.forgotten_favorites),
+                        items = songs.distinctBy { it.id }.map { song ->
+                            HomeSongColumnItem(
+                                key = song.id,
                                 title = song.title,
                                 subtitle = localSubtitle(song),
                                 thumbnailUrl = song.thumbnailUrl,
-                                isActive = song.id == mediaMetadata?.id,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = { playLocal(song) },
-                                    onLongClick = { openLocalMenu(song) },
-                                ),
+                                active = song.id == mediaMetadata?.id,
+                                onClick = { playLocal(song, songs) },
+                                onLongClick = { openLocalMenu(song) },
                             )
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
-            dailyDiscover?.takeIf { it.isNotEmpty() }?.let { discovers ->
+if (!languageFilterActive) dailyDiscover?.takeIf { it.isNotEmpty() }?.let { discovers ->
                 item(key = "daily_discover", contentType = "rail") {
                     HomeRail(title = stringResource(R.string.similar_to) + " " + discovers.first().seed.title) {
                         HomeRailRow(
@@ -543,7 +642,7 @@ fun HomeScreen(
                 }
             }
 
-            communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
+if (!languageFilterActive) communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
                 item(key = "community", contentType = "rail") {
                     HomeRail(title = stringResource(R.string.from_the_community)) {
                         HomeRailRow(
@@ -564,7 +663,7 @@ fun HomeScreen(
                 }
             }
 
-            similarRecommendations.orEmpty().forEachIndexed { index, recommendation ->
+if (!languageFilterActive) similarRecommendations.orEmpty().forEachIndexed { index, recommendation ->
                 item(key = "similar_${index}_${recommendation.title.id}", contentType = "rail") {
                     HomeRail(title = stringResource(R.string.similar_to) + " " + recommendation.title.title) {
                         HomeRailRow(
@@ -587,7 +686,7 @@ fun HomeScreen(
                 }
             }
 
-            homePage?.sections.orEmpty().forEachIndexed { index, section ->
+if (!languageFilterActive) homePage?.sections.orEmpty().forEachIndexed { index, section ->
                 item(
                     key = "yt_${index}_${section.endpoint?.browseId.orEmpty()}_${section.title}",
                     contentType = "rail",
@@ -613,7 +712,7 @@ fun HomeScreen(
                                 isCircle = item is ArtistItem,
                                 isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
                                 modifier = Modifier.combinedClickable(
-                                    onClick = { playYt(item) },
+                                    onClick = { playYt(item, section.items) },
                                     onLongClick = { openYtMenu(item) },
                                 ),
                             )
@@ -622,7 +721,7 @@ fun HomeScreen(
                 }
             }
 
-            explorePage?.newReleaseAlbums?.takeIf { it.isNotEmpty() }?.let { albums ->
+if (!languageFilterActive) explorePage?.newReleaseAlbums?.takeIf { it.isNotEmpty() }?.let { albums ->
                 item(key = "new_releases", contentType = "rail") {
                     HomeRail(
                         title = stringResource(R.string.new_release_albums),
@@ -642,32 +741,6 @@ fun HomeScreen(
                                     onLongClick = { openYtMenu(item) },
                                 ),
                             )
-                        }
-                    }
-                }
-            }
-
-            explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
-                item(key = "moods", contentType = "moods") {
-                    HomeRail(
-                        title = stringResource(R.string.mood_and_genres),
-                        onTitleClick = { navController.navigate("mood_and_genres") },
-                    ) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(moods, key = { it.title }) { mood ->
-                                MoodAndGenresButton(
-                                    title = mood.title,
-                                    onClick = {
-                                        navController.navigate(
-                                            "youtube_browse/${mood.endpoint.browseId}?params=${mood.endpoint.params}"
-                                        )
-                                    },
-                                    modifier = Modifier.width(168.dp),
-                                )
-                            }
                         }
                     }
                 }
@@ -693,104 +766,62 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeGreetingHeader(
-    name: String,
-    imageUrl: String?,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.home_hello),
-                style = MaterialTheme.typography.headlineMedium,
+private fun HomeGreeting() {
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..11 -> stringResource(R.string.home_good_morning)
+        in 12..16 -> stringResource(R.string.home_good_afternoon)
+        else -> stringResource(R.string.home_good_evening)
+    }
+    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) {
+        Text(
+            text = greeting,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.home_listen_now),
+            style = MaterialTheme.typography.displaySmall.copy(
                 fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "$name 👋",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(
-                    text = name.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+                letterSpacing = (-0.6).sp,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
     }
 }
 
 @Composable
-private fun HomeSearchBar(
-    onSearchClick: () -> Unit,
-    onVoiceClick: () -> Unit,
-) {
-    Row(
+private fun HomeSignInBanner(onSignIn: () -> Unit) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF3A2BD0), Color(0xFF8A3AD4), Color(0xFFE2548A)),
+                ),
+            )
+            .clickable(onClick = onSignIn)
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
     ) {
-        Row(
+        Text(
+            text = stringResource(R.string.home_sign_in_youtube),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.home_sign_in_google),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.Black,
             modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onSearchClick)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.home_search_here),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(52.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onVoiceClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.mic),
-                contentDescription = stringResource(R.string.search),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+                .background(Color.White)
+                .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+        )
     }
 }
 

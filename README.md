@@ -81,85 +81,38 @@ Join our community to get support, share feedback, and stay updated on the lates
 
 ## Features
 
-### What's New
+### Playback
 
-> - **Data Saver Mode (Beta)** — Automatically reduces data usage during playback for limited connections.
-> - **Settings Search Index** — Quickly find and navigate to any settings option instantly.
-> - **Redesigned UI** — Cleaner, faster, and more intuitive interface from the ground up.
-> - **Import from Spotify** — Bring your playlists and tracks over with ease.
-> - **Listen Together** — Sync music in real time, similar to Spotify Jam.
-> - **Podcast Support** — Listen to podcasts alongside your music library.
-> - **Local Media Support** — Play music files stored directly on your device.
-> - **Dynamic Island Support** — Enhanced playback notifications on supported Android devices.
+- **YouTube Music** — Search, browse, and play the YouTube Music catalog.
+- **JioSaavn** — Alternate catalog when YouTube playback is unavailable.
+- **Gapless playback and crossfade** — Crossfade from 1–12 seconds, with a gapless option for albums.
+- **Automix** — DJ-style transitions with beat matching.
+- **Offline downloads** — Save tracks with artwork and metadata.
+- **Local music library** — Play files stored on the device.
+- **Background playback** — Foreground media session keeps audio going with the screen off.
 
-<br>
+### Connectivity & Accounts
 
-<details>
-<summary><b>Streaming & Playback</b></summary>
-<br>
+- **Google sign-in** — Personalized YouTube Music home, library, and history.
+- **Spotify import** — Bring playlists and liked songs into Auric.
+- **Discord Rich Presence** — Live track, artist, album, and progress.
+- **Scrobbling** — Last.fm and ListenBrainz.
+- **Listen Together** — Sync playback with someone else.
 
-- **Ad-Free** — Stream without any interruptions.
-- **Data Saver Mode** — Reduce data consumption when streaming on cellular networks.
-- **Seamless Playback** — Switch effortlessly between audio-only and video modes.
-- **Background Playback** — Listen while using other apps or with the screen off.
-- **Offline Mode** — Download tracks, albums, and playlists via a dedicated download manager.
-- **Crossfade** — Smooth transitions between tracks.
-- **Canvas Animations** — Visual animations while playing music.
+### Experience
 
-</details>
+- **Album canvas** — Motion artwork on the now-playing screen.
+- **Word-synced lyrics** — Word and syllable highlighting, with several lyrics providers.
+- **Artwork-driven theme** — Material colors taken from the album art.
+- **Frosted-glass UI** — Translucent bars and a floating navigation bar.
 
-<details>
-<summary><b>Discovery & Auric Find</b></summary>
-<br>
+### Controls & Tweaks
 
-- **Auric Find** — Identify songs playing around you using advanced audio recognition.
-- **Auric Brain** — An intelligent, on-device engine that analyzes your listening momentum and auto-injects perfectly aligned tracks into your queue. Read more in the [Auric Brain Documentation](ECHO_BRAIN_DOCS.md).
-- **Smart Recommendations** — Personalized suggestions based on your listening history.
-- **Comprehensive Browsing** — Explore Charts, Podcasts, Moods, and Genres.
-
-</details>
-
-<details>
-<summary><b>Lyrics</b></summary>
-<br>
-
-- **Multiple Lyric Animations** — Choose from various lyric display styles.
-- **Word-by-Word Lyrics** — Precise per-word synchronization.
-- **Lyrics+** — New lyrics provider for improved accuracy and coverage.
-- **AI Translation** — Built-in Google Translate integration for lyrics in any language.
-
-</details>
-
-<details>
-<summary><b>Integrations</b></summary>
-<br>
-
-- **Music Sharing via Odesli** — Share songs as Song.link for cross-platform listening.
-- **Set as Ringtone** — Directly set any song as your device ringtone.
-
-</details>
-
-<details>
-<summary><b>Smart Playback</b></summary>
-<br>
-
-- **Pause on Mute** — Auto-pause when your device is muted.
-- **Resume on Bluetooth** — Playback resumes when headphones or earbuds reconnect.
-
-</details>
-
-<details>
-<summary><b>Customization</b></summary>
-<br>
-
-- **UI Density Scale** — Adjust interface spacing to your preference.
-- **High Refresh Rate Support** — Smoother UI and animations on supported displays.
-- **Hide Player Thumbnail** — Keep the player minimal without album art.
-- **Crop Album Art** — Adjust album art display to fit your style.
-- **Hide Video Songs** — Filter out video content from your feed.
-- **Hide YouTube Shorts** — Keep Shorts out of your music browsing.
-
-</details>
+- **Per-network audio quality** — Separate High, Medium, and Low ceilings for Wi-Fi and mobile data.
+- **Playback speed and skip silence** — From the player menu.
+- **Sleep timer** — Presets, or stop after the current track.
+- **System equalizer** — Opens the device equalizer.
+- **Stats on now playing** — Codec, bitrate, and sample rate. Toggle it in Appearance settings.
 
 ---
 

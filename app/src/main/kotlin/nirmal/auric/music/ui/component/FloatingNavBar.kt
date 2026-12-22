@@ -10,8 +10,6 @@ package nirmal.auric.music.ui.component
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,16 +19,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import nirmal.auric.music.ui.player.FloatingMiniPlayer
 import nirmal.auric.music.ui.screens.Screens
 import nirmal.auric.music.ui.component.floatingtabbar.FloatingTabBar
@@ -64,7 +62,7 @@ fun AppFloatingNavBar(
 
     val selectedIconColor = when {
         useGlass -> adaptiveTextColor
-        else -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.primary
     }
     val unselectedContentColor = when {
         useGlass -> adaptiveTextColor.copy(alpha = 0.65f)
@@ -120,7 +118,8 @@ fun AppFloatingNavBar(
             accessoryBackgroundColor = backgroundColor,
         ),
         sizes = FloatingTabBarDefaults.sizes(
-            tabExpandedContentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+            tabBarContentPadding = PaddingValues(4.dp),
+            tabExpandedContentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
         ),
         contentKey = listOf(selectedTabKey, navigationItems, selectedChipColor, unselectedContentColor),
     ) {
@@ -134,25 +133,18 @@ fun AppFloatingNavBar(
                         color = if (isSelected) selectedLabelColor else unselectedContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontSize = 10.sp, letterSpacing = 0.5.sp),
                     )
                 },
                 icon = {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) selectedChipColor else Color.Transparent)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                if (isSelected) screen.iconIdActive else screen.iconIdInactive
-                            ),
-                            contentDescription = stringResource(screen.titleId),
-                            tint = if (isSelected) selectedIconColor else unselectedContentColor,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(
+                            if (isSelected) screen.iconIdActive else screen.iconIdInactive
+                        ),
+                        contentDescription = stringResource(screen.titleId),
+                        tint = if (isSelected) selectedIconColor else unselectedContentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
                 },
                 onClick = { onItemClick(screen, isSelected) },
             )

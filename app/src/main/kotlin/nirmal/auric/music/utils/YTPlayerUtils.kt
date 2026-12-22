@@ -790,11 +790,18 @@ object YTPlayerUtils {
             ?.filter { it.isAudio }
             .orEmpty()
         val originalAudio = audioFormats.filter { it.isOriginal }.ifEmpty { audioFormats }
-        val format = if (preferHighestBitrate) {
-            originalAudio.maxByOrNull { it.bitrate }
-        } else {
-            originalAudio.maxByOrNull {
+        val ceiling = when (audioQuality) {
+            AudioQuality.LOW -> 70_000
+            AudioQuality.MEDIUM -> 160_000
+            AudioQuality.HIGH, AudioQuality.OPUS -> null
+        }
+        val format = when {
+            preferHighestBitrate || ceiling == null -> originalAudio.maxByOrNull {
                 it.bitrate + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0)
+            }
+            else -> {
+                val underCeiling = originalAudio.filter { it.bitrate <= ceiling }
+                (underCeiling.ifEmpty { originalAudio }).maxByOrNull { it.bitrate }
             }
         }
 

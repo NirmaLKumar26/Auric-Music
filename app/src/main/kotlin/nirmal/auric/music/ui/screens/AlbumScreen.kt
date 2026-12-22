@@ -109,10 +109,12 @@ import nirmal.auric.music.ui.component.HeartBurstIcon
 import nirmal.auric.music.constants.HideExplicitKey
 import nirmal.auric.music.constants.HideVideoSongsKey
 import nirmal.auric.music.constants.AlbumCanvasEnabledKey
+import nirmal.auric.music.constants.FullBleedDetailArtworkKey
 import nirmal.auric.music.db.entities.Album
 import nirmal.auric.music.playback.ExoDownloadService
 import nirmal.auric.music.playback.queues.LocalAlbumRadio
 import nirmal.auric.music.ui.component.AlbumGradient
+import nirmal.auric.music.ui.component.artworkBottomFade
 import nirmal.auric.music.ui.component.ExpandableText
 import nirmal.auric.music.ui.component.IconButton
 import nirmal.auric.music.ui.component.LinkSegment
@@ -161,6 +163,7 @@ fun AlbumScreen(
     val hideVideoSongsPref by rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val hideVideoSongs = if (dataSaverEnabled) true else hideVideoSongsPref
     val albumCanvasEnabledPref by rememberPreference(key = AlbumCanvasEnabledKey, defaultValue = false)
+    val fullBleedArtwork by rememberPreference(FullBleedDetailArtworkKey, true)
     val albumCanvasEnabled = if (dataSaverEnabled) false else albumCanvasEnabledPref
 
     val canvasArtwork = rememberAlbumCanvas(
@@ -276,7 +279,9 @@ fun AlbumScreen(
                             AsyncImage(
                                 model = albumWithSongs.album.thumbnailUrl,
                                 contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(if (fullBleedArtwork) Modifier.artworkBottomFade() else Modifier),
                                 contentScale = ContentScale.Crop
                             )
 
@@ -289,6 +294,7 @@ fun AlbumScreen(
                                 )
                             }
 
+                            if (!fullBleedArtwork) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -303,6 +309,7 @@ fun AlbumScreen(
                                         )
                                     )
                             )
+                            }
                         }
                     }
 
@@ -312,7 +319,8 @@ fun AlbumScreen(
                             .fillMaxWidth()
                             .padding(
                                 top = with(density) {
-                                    ((artSizePx / 1.2f) - 144).toDp()
+                                    val base = ((artSizePx / 1.2f) - 144).toDp()
+                                    if (fullBleedArtwork) (base - 44.dp).coerceAtLeast(0.dp) else base
                                 }
                             )
                             .padding(bottom = 24.dp),

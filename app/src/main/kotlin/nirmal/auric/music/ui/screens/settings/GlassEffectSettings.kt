@@ -126,6 +126,9 @@ fun GlassEffectSettings(
     val (navBarEnabled, onNavBarEnabledChange) = rememberPreference(
         LiquidGlassNavBarEnabledKey, defaultValue = true
     )
+    val (reduceDynamicBlur, onReduceDynamicBlurChange) = rememberPreference(
+        ReduceDynamicBlurKey, defaultValue = false
+    )
     val (useFloatingNavBar, onUseFloatingNavBarChange) = rememberPreference(
         UseFloatingNavBarKey, defaultValue = true
     )
@@ -221,7 +224,28 @@ fun GlassEffectSettings(
                         )
                     },
                     onClick = { if (useFloatingNavBar) onGlobalEnabledChange(!globalEnabled) }
-                )
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.speed),
+                    title = { Text(stringResource(R.string.reduce_dynamic_blur)) },
+                    description = { Text(stringResource(R.string.reduce_dynamic_blur_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = reduceDynamicBlur,
+                            onCheckedChange = onReduceDynamicBlurChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (reduceDynamicBlur) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onReduceDynamicBlurChange(!reduceDynamicBlur) }
+                ),
             )
         )
 

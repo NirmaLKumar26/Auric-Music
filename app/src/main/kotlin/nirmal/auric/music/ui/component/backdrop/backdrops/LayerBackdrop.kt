@@ -50,6 +50,13 @@ class LayerBackdrop internal constructor(
 
     internal var layerCoordinates: LayoutCoordinates? by mutableStateOf(null)
 
+    /**
+     * While true, the last captured frame is reused instead of recording the
+     * whole screen again. Scrolling lists set this so the glass blur is not
+     * rebuilt on every frame.
+     */
+    var captureFrozen by mutableStateOf(false)
+
     private var inverseLayerScope: InverseLayerScope? = null
 
     override fun DrawScope.drawBackdrop(

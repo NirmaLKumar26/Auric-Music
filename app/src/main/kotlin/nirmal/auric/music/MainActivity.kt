@@ -113,6 +113,8 @@ import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -211,7 +213,6 @@ import nirmal.auric.music.ui.component.backdrop.backdrops.layerBackdrop
 import nirmal.auric.music.ui.menu.YouTubeSongMenu
 import nirmal.auric.music.ui.player.BottomSheetPlayer
 import nirmal.auric.music.ui.screens.Screens
-import nirmal.auric.music.ui.screens.SettingDialoge
 import nirmal.auric.music.ui.screens.WelcomeDialog
 import nirmal.auric.music.ui.screens.navigationBuilder
 import nirmal.auric.music.ui.screens.settings.DarkMode
@@ -233,6 +234,7 @@ import nirmal.auric.music.viewmodels.HomeViewModel
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -912,7 +914,6 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(null)
                 }
                 val snackbarHostState = remember { SnackbarHostState() }
-                var showSettingDialoge by remember { mutableStateOf(false) }
 
                 val (lastOpenedVersionCode, setLastOpenedVersionCode) = rememberPreference(nirmal.auric.music.constants.LastOpenedVersionCodeKey, -1)
                 var showWelcomeDialog by remember { mutableStateOf(false) }
@@ -995,21 +996,22 @@ class MainActivity : ComponentActivity() {
                 val (liquidGlassPlayerEnabled) = rememberPreference(LiquidGlassPlayerEnabledKey, defaultValue = true)
                 val (liquidGlassMiniPlayerEnabled) = rememberPreference(LiquidGlassMiniPlayerEnabledKey, defaultValue = true)
                 val (liquidGlassNavBarEnabled) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
+                val (reduceDynamicBlur) = rememberPreference(ReduceDynamicBlurKey, defaultValue = false)
                 val glassEffectConfig = remember(
                     liquidGlassGlobalEnabled, useFloatingNavBar, liquidGlassVibrancy, liquidGlassBlurRadius,
                     liquidGlassLensHeight, liquidGlassLensAmount, liquidGlassChromaticAberration,
                     liquidGlassDepthEffect, liquidGlassSurfaceTintColorInt,
                     liquidGlassSurfaceOpacity, liquidGlassTextColorInt, liquidGlassPlayerEnabled,
-                    liquidGlassMiniPlayerEnabled, liquidGlassNavBarEnabled,
+                    liquidGlassMiniPlayerEnabled, liquidGlassNavBarEnabled, reduceDynamicBlur,
                 ) {
                     GlassEffectConfig(
                         globalEnabled = liquidGlassGlobalEnabled && useFloatingNavBar,
-                        vibrancy = liquidGlassVibrancy,
-                        blurRadius = liquidGlassBlurRadius,
-                        lensHeight = liquidGlassLensHeight,
-                        lensAmount = liquidGlassLensAmount,
-                        chromaticAberration = liquidGlassChromaticAberration,
-                        depthEffect = liquidGlassDepthEffect,
+                        vibrancy = if (reduceDynamicBlur) liquidGlassVibrancy.coerceAtMost(0.6f) else liquidGlassVibrancy,
+                        blurRadius = if (reduceDynamicBlur) liquidGlassBlurRadius.coerceAtMost(4f) else liquidGlassBlurRadius,
+                        lensHeight = if (reduceDynamicBlur) 0f else liquidGlassLensHeight,
+                        lensAmount = if (reduceDynamicBlur) 0f else liquidGlassLensAmount,
+                        chromaticAberration = liquidGlassChromaticAberration && !reduceDynamicBlur,
+                        depthEffect = liquidGlassDepthEffect && !reduceDynamicBlur,
                         surfaceTintColor = if (liquidGlassSurfaceTintColorInt == 0) Color.Unspecified else Color(liquidGlassSurfaceTintColorInt),
                         surfaceOpacity = liquidGlassSurfaceOpacity,
                         textColor = if (liquidGlassTextColorInt == 0) Color.Unspecified else Color(liquidGlassTextColorInt),
@@ -1023,6 +1025,26 @@ class MainActivity : ComponentActivity() {
                 val appBackdrop = rememberLayerBackdrop {
                     drawRect(baseBg)
                     drawContent()
+                }
+                val backdropFreezeConnection = remember(appBackdrop, coroutineScope) {
+                    var settle: Job? = null
+                    var lastScrollNs = 0L
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (available.y == 0f) return Offset.Zero
+                            appBackdrop.captureFrozen = true
+                            lastScrollNs = System.nanoTime()
+                            if (settle?.isActive != true) {
+                                settle = coroutineScope.launch {
+                                    while (System.nanoTime() - lastScrollNs < 80_000_000L) {
+                                        delay(40)
+                                    }
+                                    appBackdrop.captureFrozen = false
+                                }
+                            }
+                            return Offset.Zero
+                        }
+                    }
                 }
 
                 val ringtoneViewModel: RingtoneViewModel = viewModel()
@@ -1084,7 +1106,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                             }
-                                             IconButton(onClick = { showSettingDialoge = true }) {
+                                             IconButton(onClick = { navController.navigate("settings") }) {
                                                 BadgedBox(badge = {}) {
                                                     if (accountImageUrl != null) {
                                                         AsyncImage(
@@ -1197,7 +1219,7 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp)
+                                                .padding(horizontal = 19.dp)
                                                 .padding(bottom = bottomInset + FloatingToolbarBottomPadding)
                                                 .graphicsLayer {
                                                     val hiddenOffset =
@@ -1429,6 +1451,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     modifier = Modifier
                                         .layerBackdrop(appBackdrop)
+                                        .nestedScroll(backdropFreezeConnection)
                                         .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                                 ) {
                                     navigationBuilder(
@@ -1499,17 +1522,6 @@ class MainActivity : ComponentActivity() {
                             isSuccess = ringtoneUiState.isSuccess,
                             onDismiss = { ringtoneViewModel.dismissProgress() },
                             onOpenSettings = { ringtoneViewModel.openRingtoneSettings(this@MainActivity) }
-                        )
-                    }
-
-                    if (showSettingDialoge) {
-                        SettingDialoge(
-                            onDismissRequest = { showSettingDialoge = false },
-                            onNavigate = { route ->
-                                showSettingDialoge = false
-                                navController.navigate(route)
-                            },
-                            homeViewModel = homeViewModel
                         )
                     }
 

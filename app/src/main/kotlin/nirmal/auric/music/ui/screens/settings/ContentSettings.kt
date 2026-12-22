@@ -78,6 +78,7 @@ import nirmal.auric.music.constants.HideVideoSongsKey
 import nirmal.auric.music.constants.HideYoutubeShortsKey
 import nirmal.auric.music.constants.SponsorBlockEnabledKey
 import nirmal.auric.music.constants.AlbumCanvasEnabledKey
+import nirmal.auric.music.constants.FullBleedDetailArtworkKey
 import nirmal.auric.music.constants.LanguageCodeToName
 import nirmal.auric.music.constants.LyricsProviderOrderKey
 import nirmal.auric.music.constants.ProxyEnabledKey
@@ -185,6 +186,7 @@ highlightKey: String? = null) {
         defaultValue = IpVersion.AUTO
     )
     val (albumCanvasEnabled, onAlbumCanvasEnabledChange) = rememberPreference(key = AlbumCanvasEnabledKey, defaultValue = false)
+    val (fullBleedArtwork, onFullBleedArtworkChange) = rememberPreference(FullBleedDetailArtworkKey, true)
 
     var showPlaybackLogsDialog by rememberSaveable { mutableStateOf(false) }
     var showSuggestionSheet by rememberSaveable { mutableStateOf(false) }
@@ -330,6 +332,12 @@ highlightKey: String? = null) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
+                    Text(
+                        text = stringResource(R.string.preferred_languages_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                     HomeLanguage.All.forEach { language ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -718,7 +726,7 @@ highlightKey: String? = null) {
                             HomeLanguage.All
                                 .filter { it.code in preferredHomeLanguages }
                                 .joinToString { it.title }
-                                .ifBlank { stringResource(R.string.detected_after_sign_in) },
+                                .ifBlank { stringResource(R.string.preferred_languages_desc) },
                         )
                     },
                     onClick = { showPreferredLanguagesDialog = true },
@@ -982,7 +990,28 @@ highlightKey: String? = null) {
                         )
                     },
                     onClick = { onAlbumCanvasEnabledChange(!albumCanvasEnabled) }
-                )
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.album),
+                    title = { Text(stringResource(R.string.full_bleed_artwork)) },
+                    description = { Text(stringResource(R.string.full_bleed_artwork_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = fullBleedArtwork,
+                            onCheckedChange = onFullBleedArtworkChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (fullBleedArtwork) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onFullBleedArtworkChange(!fullBleedArtwork) }
+                ),
             )
         )
 

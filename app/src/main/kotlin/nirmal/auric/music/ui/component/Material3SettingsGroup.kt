@@ -19,8 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -32,10 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-
-
+import nirmal.auric.music.R
 import nirmal.auric.music.ui.utils.scrollToOnHighlight
+import java.util.Locale
 import androidx.compose.foundation.ScrollState
 
 @Composable
@@ -50,43 +50,33 @@ fun Material3SettingsGroup(
             .fillMaxWidth()
     ) {
         
-        title?.let {
+        if (title != null) {
             Text(
-                text = it,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = if (compact) 4.dp else 8.dp, top = if (compact) 4.dp else 8.dp)
+                text = title.uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 26.dp, bottom = 8.dp),
             )
+        } else {
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 26.dp))
         }
 
-        
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             items.forEachIndexed { index, item ->
-                val shape = when {
-                    items.size == 1 -> RoundedCornerShape(24.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-                    index == items.size - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                    else -> RoundedCornerShape(4.dp)
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
                 }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(),
-                    shape = shape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (item.isHighlighted)
-                            MaterialTheme.colorScheme.primaryContainer
-                        else
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Material3SettingsItemRow(item = item, compact = compact, scrollState = scrollState)
-                }
+                Material3SettingsItemRow(item = item, compact = compact, scrollState = scrollState)
             }
         }
     }
@@ -102,52 +92,31 @@ private fun Material3SettingsItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                if (item.isHighlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
             .clickable(
                 enabled = item.enabled && item.onClick != null,
                 onClick = { item.onClick?.invoke() }
             )
             .then(if (scrollState != null) Modifier.scrollToOnHighlight(scrollState, item.isHighlighted) else Modifier)
-            .padding(
-                horizontal = if (compact) 14.dp else 20.dp, 
-                vertical = if (compact) 10.dp else 16.dp
-            ),
+            .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         
         if (item.customIcon != null) {
             Box(
-                modifier = Modifier
-                    .size(if (compact) 34.dp else 40.dp)
-                    .clip(item.iconShape ?: RoundedCornerShape(12.dp))
-                    .background(
-                        if (item.tintIcon) {
-                            MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (item.isHighlighted) 0.15f else 0.1f
-                            )
-                        } else {
-                            androidx.compose.ui.graphics.Color.Transparent
-                        }
-                    ),
-                contentAlignment = Alignment.Center
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 item.customIcon.invoke()
             }
-            Spacer(modifier = Modifier.width(if (compact) 14.dp else 20.dp))
+            Spacer(modifier = Modifier.width(14.dp))
         } else item.icon?.let { icon ->
             Box(
-                modifier = Modifier
-                    .size(if (compact) 34.dp else 40.dp)
-                    .clip(item.iconShape ?: RoundedCornerShape(12.dp))
-                    .background(
-                        if (item.tintIcon) {
-                            MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (item.isHighlighted) 0.15f else 0.1f
-                            )
-                        } else {
-                            androidx.compose.ui.graphics.Color.Transparent
-                        }
-                    ),
-                contentAlignment = Alignment.Center
+                modifier = Modifier.size(22.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 if (item.showBadge) {
                     BadgedBox(
@@ -163,17 +132,15 @@ private fun Material3SettingsItemRow(
                                 contentDescription = null,
                                 tint = if (!item.enabled)
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                else if (item.isHighlighted)
-                                    MaterialTheme.colorScheme.primary
                                 else
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                modifier = Modifier.size(if (compact) 20.dp else 24.dp)
+                                    MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(22.dp)
                             )
                         } else {
                             Image(
                                 painter = icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(if (compact) 34.dp else 40.dp),
+                                modifier = Modifier.size(22.dp),
                                 contentScale = ContentScale.Crop
                             )
                         }
@@ -185,24 +152,22 @@ private fun Material3SettingsItemRow(
                             contentDescription = null,
                             tint = if (!item.enabled)
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else if (item.isHighlighted)
-                                MaterialTheme.colorScheme.primary
                             else
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                            modifier = Modifier.size(if (compact) 20.dp else 24.dp)
+                                MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Image(
                             painter = icon,
                             contentDescription = null,
-                            modifier = Modifier.size(if (compact) 34.dp else 40.dp),
+                            modifier = Modifier.size(22.dp),
                             contentScale = ContentScale.Crop
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(if (compact) 12.dp else 16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
         }
 
         
@@ -211,11 +176,11 @@ private fun Material3SettingsItemRow(
         ) {
             
             ProvideTextStyle(
-                MaterialTheme.typography.titleMedium.copy(
-                    color = if (!item.enabled) 
+                MaterialTheme.typography.bodyLarge.copy(
+                    color = if (!item.enabled)
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     else
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.colorScheme.onBackground
                 )
             ) {
                 item.title()
@@ -238,9 +203,17 @@ private fun Material3SettingsItemRow(
         }
 
         
-        item.trailingContent?.let { trailing ->
-            Spacer(modifier = Modifier.width(8.dp))
-            trailing()
+        if (item.trailingContent != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            item.trailingContent.invoke()
+        } else if (item.onClick != null) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                painter = painterResource(R.drawable.chevron_right_px),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

@@ -21,6 +21,8 @@ import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Binder
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -373,6 +375,30 @@ class MusicService :
     private val isNetworkConnected = MutableStateFlow(false)
 
     private lateinit var audioQuality: nirmal.auric.music.constants.AudioQuality
+    private var networkQualityCallback: ConnectivityManager.NetworkCallback? = null
+    private var appliedMetered: Boolean? = null
+
+    private fun applyNetworkQuality() {
+        if (!::connectivityManager.isInitialized) return
+        val dataSaver = dataStore.get(nirmal.auric.music.constants.DataSaverEnabledKey, false)
+        val metered = runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(false)
+        val legacy = dataStore.get(nirmal.auric.music.constants.AudioQualityKey)
+            .toEnum(nirmal.auric.music.constants.AudioQuality.HIGH)
+            .let { if (it == nirmal.auric.music.constants.AudioQuality.OPUS) nirmal.auric.music.constants.AudioQuality.HIGH else it }
+        val wifi = dataStore.get(nirmal.auric.music.constants.AudioQualityWifiKey).toEnum(legacy)
+            .let { if (it == nirmal.auric.music.constants.AudioQuality.OPUS) nirmal.auric.music.constants.AudioQuality.HIGH else it }
+        val mobile = dataStore.get(nirmal.auric.music.constants.AudioQualityMobileKey)
+            .toEnum(nirmal.auric.music.constants.AudioQuality.MEDIUM)
+            .let { if (it == nirmal.auric.music.constants.AudioQuality.OPUS) nirmal.auric.music.constants.AudioQuality.MEDIUM else it }
+        val next = when {
+            dataSaver -> nirmal.auric.music.constants.AudioQuality.LOW
+            metered -> mobile
+            else -> wifi
+        }
+        if (::audioQuality.isInitialized && audioQuality == next && appliedMetered == metered) return
+        appliedMetered = metered
+        audioQuality = next
+    }
     private var playbackSource: PlaybackSource = PlaybackSource.YOUTUBE
     private var saavnQuality: SaavnQuality = SaavnQuality.KBPS_320
     private lateinit var ipVersion: IpVersion
@@ -694,7 +720,18 @@ class MusicService :
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
 
-        audioQuality = dataStore.get(AudioQualityKey).toEnum(nirmal.auric.music.constants.AudioQuality.OPUS)
+        audioQuality = nirmal.auric.music.constants.AudioQuality.HIGH
+        applyNetworkQuality()
+        networkQualityCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = applyNetworkQuality()
+            override fun onLost(network: Network) = applyNetworkQuality()
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val metered = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                if (metered == appliedMetered) return
+                applyNetworkQuality()
+            }
+        }
+        runCatching { connectivityManager.registerDefaultNetworkCallback(networkQualityCallback!!) }
         playbackSource = dataStore.get(PlaybackSourceKey).toEnum(PlaybackSource.YOUTUBE)
         saavnQuality = dataStore.get(SaavnQualityKey).toEnum(SaavnQuality.KBPS_320)
         ipVersion = dataStore.get(IpVersionKey).toEnum(IpVersion.AUTO)
@@ -763,18 +800,18 @@ class MusicService :
         var isFirstQualityEmit = true
         scope.launch {
             dataStore.data
-                .map { 
-                    val qualityStr = (try { it[AudioQualityKey] } catch(e: Exception) { null })
-                    val quality = qualityStr?.let { value ->
-                        nirmal.auric.music.constants.AudioQuality.entries.find { enumVal -> enumVal.name == value }
-                    } ?: nirmal.auric.music.constants.AudioQuality.OPUS
-                    val dataSaver = it[nirmal.auric.music.constants.DataSaverEnabledKey] ?: false
-                    if (dataSaver) nirmal.auric.music.constants.AudioQuality.OPUS else quality
+                .map {
+                    Triple(
+                        try { it[nirmal.auric.music.constants.AudioQualityWifiKey] } catch (_: Exception) { null },
+                        try { it[nirmal.auric.music.constants.AudioQualityMobileKey] } catch (_: Exception) { null },
+                        it[nirmal.auric.music.constants.DataSaverEnabledKey] ?: false,
+                    )
                 }
                 .distinctUntilChanged()
-                .collect { newQuality ->
+                .collect { _ ->
                     val oldQuality = audioQuality
-                    audioQuality = newQuality
+                    applyNetworkQuality()
+                    val newQuality = audioQuality
 
                     
                     if (isFirstQualityEmit) {
@@ -1530,6 +1567,7 @@ class MusicService :
     fun playQueue(
         queue: Queue,
         playWhenReady: Boolean = true,
+        appendRadio: Boolean = false,
     ) {
         if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
 
@@ -1538,7 +1576,7 @@ class MusicService :
             Timber.tag(TAG).w("playQueue called before player initialization, queuing request")
             scope.launch {
                 playerInitialized.first { it }
-                playQueue(queue, playWhenReady)
+                playQueue(queue, playWhenReady, appendRadio)
             }
             return
         }
@@ -1568,7 +1606,10 @@ class MusicService :
             if (initialStatus.title != null) {
                 queueTitle = initialStatus.title
             }
-            if (initialStatus.items.isEmpty()) return@launch
+            if (initialStatus.items.isEmpty()) {
+                if (appendRadio) appendMissingRadio()
+                return@launch
+            }
             
             originalQueueSize = initialStatus.items.size
             if (queue.preloadItem != null) {
@@ -1600,6 +1641,41 @@ class MusicService :
                 val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                 applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
             }
+            if (appendRadio) appendMissingRadio()
+        }
+    }
+
+    /**
+     * Songs that play on after the ones already queued, the way a station
+     * continues past the row that was tapped. Existing tracks stay put.
+     */
+    private suspend fun appendMissingRadio() {
+        val currentId = player.currentMetadata?.id ?: return
+        val existing = buildSet {
+            for (index in 0 until player.mediaItemCount) {
+                add(player.getMediaItemAt(index).mediaId)
+            }
+        }
+        val radioItems = withContext(Dispatchers.IO) {
+            val fromQueue = runCatching {
+                YouTubeQueue(WatchEndpoint(videoId = currentId)).getInitialStatus().items
+            }.getOrElse {
+                val related = YouTube.next(WatchEndpoint(videoId = currentId)).getOrNull()?.relatedEndpoint
+                related?.let { endpoint ->
+                    YouTube.related(endpoint).getOrNull()?.songs?.map { it.toMediaItem() }
+                }.orEmpty()
+            }
+            fromQueue
+                .filter { it.mediaId !in existing }
+                .distinctBy { it.mediaId }
+                .filterExplicit(dataStore.get(HideExplicitKey, false))
+                .filterVideoSongs(
+                    dataStore.get(HideVideoSongsKey, false) ||
+                        dataStore.get(nirmal.auric.music.constants.DataSaverEnabledKey, false)
+                )
+        }
+        if (radioItems.isNotEmpty() && player.mediaItemCount > 0) {
+            player.addMediaItems(radioItems)
         }
     }
 
@@ -3400,6 +3476,10 @@ class MusicService :
         }
         DiscordPresenceManager.stop()
         connectivityObserver.unregister()
+        networkQualityCallback?.let { callback ->
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
+        }
+        networkQualityCallback = null
         releaseWifiLock()
         abandonAudioFocus()
         releaseLoudnessEnhancer()

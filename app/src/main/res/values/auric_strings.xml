@@ -1036,6 +1036,16 @@
     <string name="legacy_icon">Legacy Icon</string>
     <string name="legacy_icon_desc">Revert the app icon back to the original legacy design</string>
     <string name="home_listen_now">Listen now</string>
+    <string name="home_top_picks">Top Picks for You</string>
+    <string name="home_show_all">Show all</string>
+    <string name="home_sign_in_youtube">Sign in to YouTube Music</string>
+    <string name="home_sign_in_google">Sign in with Google</string>
+    <string name="home_made_for_you">Made for You</string>
+    <string name="home_new_from">New from %1$s</string>
+    <string name="full_bleed_artwork">Full-screen artwork</string>
+    <string name="full_bleed_artwork_desc">Album and playlist covers fill the top of the page and fade into the background.</string>
+    <string name="reduce_dynamic_blur">Reduce dynamic blur</string>
+    <string name="reduce_dynamic_blur_desc">Uses a lighter glass effect so scrolling stays smoother on this device.</string>
     <string name="home_hello">Hello,</string>
     <string name="home_search_here">Search here ...</string>
     <string name="trending_playlist">Trending playlist</string>
@@ -1064,6 +1074,7 @@
     <string name="personalize_with_google">Make Auric Music yours</string>
     <string name="personalize_with_google_desc">Sign in with your Google account for personalized music, liked songs, playlists, and recommendations.</string>
     <string name="preferred_languages">Preferred languages</string>
+    <string name="preferred_languages_desc">Home suggestions use only the languages you pick. You can choose more than one.</string>
     <string name="detect_from_account">Detect from account</string>
     <string name="detected_after_sign_in">Detected from your account after sign-in</string>
     <string name="sign_in_for_personalization">Sign in for personalized music</string>

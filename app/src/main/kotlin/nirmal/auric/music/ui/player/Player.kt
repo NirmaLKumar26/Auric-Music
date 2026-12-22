@@ -75,6 +75,7 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -305,9 +306,9 @@ fun BottomSheetPlayer(
 
     val (useNewPlayerDesign, onUseNewPlayerDesignChange) = rememberPreference(
         UseNewPlayerDesignKey,
-        defaultValue = false
+        defaultValue = true
     )
-    val showCodecOnPlayer by rememberPreference(nirmal.auric.music.constants.ShowCodecOnPlayerKey, false)
+    val showCodecOnPlayer by rememberPreference(nirmal.auric.music.constants.ShowCodecOnPlayerKey, true)
     val hidePlayerSlider by rememberPreference(nirmal.auric.music.constants.HidePlayerSliderKey, false)
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) = rememberPreference(HidePlayerThumbnailKey, false)
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
@@ -1523,8 +1524,8 @@ fun BottomSheetPlayer(
                     ) { title ->
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = TextBackgroundColor,
@@ -1587,7 +1588,7 @@ fun BottomSheetPlayer(
                                 mediaMetadata.artists.forEachIndexed { index, artist ->
                                     val tag = "artist_${artist.id.orEmpty()}"
                                     pushStringAnnotation(tag = tag, annotation = artist.id.orEmpty())
-                                    withStyle(SpanStyle(color = TextBackgroundColor, fontSize = 16.sp)) {
+                                    withStyle(SpanStyle(color = TextBackgroundColor.copy(alpha = 0.55f), fontSize = 20.sp, fontWeight = FontWeight.Medium)) {
                                         append(artist.name)
                                     }
                                     pop()
@@ -1605,7 +1606,7 @@ fun BottomSheetPlayer(
                                 var clickOffset by remember { mutableStateOf<Offset?>(null) }
                                 Text(
                                     text = annotatedString,
-                                    style = MaterialTheme.typography.titleMedium.copy(color = TextBackgroundColor),
+                                    style = MaterialTheme.typography.titleLarge.copy(color = TextBackgroundColor.copy(alpha = 0.55f), fontSize = 20.sp, fontWeight = FontWeight.Medium),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     onTextLayout = { layoutResult = it },
@@ -1824,8 +1825,6 @@ fun BottomSheetPlayer(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(textButtonColor.copy(alpha = 0.2f))
                                     .clickable { isFullScreen = !isFullScreen },
                             ) {
                                 Icon(
@@ -1841,8 +1840,6 @@ fun BottomSheetPlayer(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(textButtonColor.copy(alpha = 0.2f))
                                     .clickable {
                                         menuState.show {
                                             OldPlayerMenu(
@@ -1881,8 +1878,6 @@ fun BottomSheetPlayer(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(textButtonColor.copy(alpha = 0.2f))
                                     .clickable {
                                         menuState.show {
                                             nirmal.auric.music.ui.menu.LyricsMenu(
@@ -1914,8 +1909,6 @@ fun BottomSheetPlayer(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(textButtonColor.copy(alpha = 0.2f))
                                     .clickable(onClick = playerConnection::toggleLike),
                             ) {
                                 Icon(
@@ -2117,7 +2110,10 @@ fun BottomSheetPlayer(
                         } else if (localAudioFormat?.bitrate != null && localAudioFormat.bitrate > 0) {
                             bitrateStr = "${localAudioFormat.bitrate / 1000} kbps"
                         }
-                        listOf(codecStr, bitrateStr).filter { it.isNotEmpty() }.joinToString(" • ")
+                        val sampleRate = localAudioFormat?.sampleRate?.takeIf { it > 0 }
+                            ?: localFormatEntity?.sampleRate?.takeIf { it > 0 }
+                        val rateStr = sampleRate?.let { "${it / 1000} kHz" }.orEmpty()
+                        listOf(codecStr, bitrateStr, rateStr).filter { it.isNotEmpty() }.joinToString(" • ")
                     }
 
                     val isBuffering = playbackState == androidx.media3.common.Player.STATE_BUFFERING
@@ -2313,82 +2309,31 @@ fun BottomSheetPlayer(
                 Column {
                     if (useNewPlayerDesign) {
                         Row(
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = PlayerHorizontalPadding)
                         ) {
-                            val backInteractionSource = remember { MutableInteractionSource() }
-                            val nextInteractionSource = remember { MutableInteractionSource() }
-                            val playPauseInteractionSource = remember { MutableInteractionSource() }
-
-                            val isPlayPausePressed by playPauseInteractionSource.collectIsPressedAsState()
-                            val isBackPressed by backInteractionSource.collectIsPressedAsState()
-                            val isNextPressed by nextInteractionSource.collectIsPressedAsState()
-
-                            val playPauseScale by animateFloatAsState(
-                                targetValue = if (isPlayPausePressed) 0.9f else 1f,
-                                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
-                                label = "playPauseScale"
-                            )
-
-                            val backButtonScale by animateFloatAsState(
-                                targetValue = if (isBackPressed) 0.9f else 1f,
-                                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
-                                label = "backButtonScale"
-                            )
-
-                            val nextButtonScale by animateFloatAsState(
-                                targetValue = if (isNextPressed) 0.9f else 1f,
-                                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
-                                label = "nextButtonScale"
-                            )
-
-                            FilledIconButton(
+                            IconButton(
                                 onClick = playerConnection::seekToPrevious,
                                 enabled = canSkipPrevious && !isListenTogetherGuest,
-                                shape = CircleShape,
-                                interactionSource = backInteractionSource,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = sideButtonContainerColor,
-                                    contentColor = sideButtonContentColor,
-                                ),
-                                modifier = Modifier
-                                    .size(68.dp)
-                                    .graphicsLayer { scaleX = backButtonScale; scaleY = backButtonScale }
+                                modifier = Modifier.size(53.dp),
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.skip_previous),
+                                    painter = painterResource(R.drawable.player_previous),
                                     contentDescription = null,
-                                    modifier = Modifier.size(32.dp)
+                                    tint = TextBackgroundColor.copy(alpha = if (canSkipPrevious && !isListenTogetherGuest) 1f else 0.3f),
+                                    modifier = Modifier
+                                        .size(53.dp)
+                                        .graphicsLayer { scaleY = 0.85f },
                                 )
                             }
-
-                            Spacer(modifier = Modifier.width(24.dp))
-
-                            val cookieIndent by animateFloatAsState(
-                                targetValue = if (effectiveIsPlaying) 0.08f else 0f,
-                                animationSpec = tween(durationMillis = 300, easing = LinearEasing),
-                                label = "cookieIndent",
-                            )
-
-                            val infiniteTransition = rememberInfiniteTransition(label = "rotation")
-                            val rotation by infiniteTransition.animateFloat(
-                                initialValue = 0f,
-                                targetValue = 360f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(8000, easing = LinearEasing),
-                                    repeatMode = RepeatMode.Restart
-                                ),
-                                label = "rotation"
-                            )
-
-                            FilledIconButton(
+                            IconButton(
                                 onClick = {
                                     if (isListenTogetherGuest) {
                                         playerConnection.toggleMute()
-                                        return@FilledIconButton
+                                        return@IconButton
                                     }
                                     if (isCasting) {
                                         if (castIsPlaying) {
@@ -2403,57 +2348,37 @@ fun BottomSheetPlayer(
                                         playerConnection.togglePlayPause()
                                     }
                                 },
-                                shape = if (cookieIndent > 0f) WavyShape(9, cookieIndent, rotation) else CircleShape,
-                                interactionSource = playPauseInteractionSource,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = textButtonColor,
-                                    contentColor = iconButtonColor,
-                                ),
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .graphicsLayer { scaleX = playPauseScale; scaleY = playPauseScale }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (isListenTogetherGuest) {
-                                                if (isMuted) R.drawable.volume_off else R.drawable.volume_up
-                                            } else {
-                                                if (effectiveIsPlaying) R.drawable.pause else R.drawable.play
-                                            }
-                                        ),
-                                        contentDescription = if (isListenTogetherGuest) {
-                                            if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
-                                        } else {
-                                            if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
-                                        },
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(24.dp))
-
-                            FilledIconButton(
-                                onClick = playerConnection::seekToNext,
-                                enabled = canSkipNext && !isListenTogetherGuest,
-                                shape = CircleShape,
-                                interactionSource = nextInteractionSource,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = sideButtonContainerColor,
-                                    contentColor = sideButtonContentColor,
-                                ),
-                                modifier = Modifier
-                                    .size(68.dp)
-                                    .graphicsLayer { scaleX = nextButtonScale; scaleY = nextButtonScale }
+                                modifier = Modifier.size(92.dp),
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.skip_next),
+                                    painter = painterResource(
+                                        if (isListenTogetherGuest) {
+                                            if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                                        } else {
+                                            if (effectiveIsPlaying) R.drawable.player_pause else R.drawable.player_play
+                                        }
+                                    ),
+                                    contentDescription = if (isListenTogetherGuest) {
+                                        if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
+                                    } else {
+                                        if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
+                                    },
+                                    tint = TextBackgroundColor,
+                                    modifier = Modifier.size(74.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = playerConnection::seekToNext,
+                                enabled = canSkipNext && !isListenTogetherGuest,
+                                modifier = Modifier.size(53.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.player_next),
                                     contentDescription = null,
-                                    modifier = Modifier.size(32.dp)
+                                    tint = TextBackgroundColor.copy(alpha = if (canSkipNext && !isListenTogetherGuest) 1f else 0.3f),
+                                    modifier = Modifier
+                                        .size(53.dp)
+                                        .graphicsLayer { scaleY = 0.85f },
                                 )
                             }
                         }
@@ -2487,12 +2412,12 @@ fun BottomSheetPlayer(
 
                             Box(modifier = Modifier.weight(1f)) {
                                 ResizableIconButton(
-                                    icon = R.drawable.apple_skip_previous,
+                                    icon = R.drawable.player_previous,
                                     enabled = canSkipPrevious && !isListenTogetherGuest,
                                     color = TextBackgroundColor,
                                     modifier =
                                         Modifier
-                                            .size(48.dp)
+                                            .size(53.dp)
                                             .align(Alignment.Center)
                                             .alpha(if (isListenTogetherGuest) 0.5f else 1f),
                                     onClick = playerConnection::seekToPrevious,
@@ -2504,7 +2429,7 @@ fun BottomSheetPlayer(
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(100.dp)
+                                        .size(92.dp)
                                         .clip(RoundedCornerShape(playPauseRoundness))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -2538,9 +2463,9 @@ fun BottomSheetPlayer(
                                             ) {
                                                 R.drawable.replay
                                             } else if (effectiveIsPlaying) {
-                                                R.drawable.pause_applemusic
+                                                R.drawable.player_pause
                                             } else {
-                                                R.drawable.play_applemusic
+                                                R.drawable.player_play
                                             },
                                         ),
                                     contentDescription = null,
@@ -2548,7 +2473,7 @@ fun BottomSheetPlayer(
                                     modifier =
                                         Modifier
                                             .align(Alignment.Center)
-                                            .size(72.dp),
+                                            .size(74.dp),
                                 )
                             }
 
@@ -2556,12 +2481,12 @@ fun BottomSheetPlayer(
 
                             Box(modifier = Modifier.weight(1f)) {
                                 ResizableIconButton(
-                                    icon = R.drawable.apple_skip_next,
+                                    icon = R.drawable.player_next,
                                     enabled = canSkipNext && !isListenTogetherGuest,
                                     color = TextBackgroundColor,
                                     modifier =
                                         Modifier
-                                            .size(48.dp)
+                                            .size(53.dp)
                                             .align(Alignment.Center)
                                             .alpha(if (isListenTogetherGuest) 0.5f else 1f),
                                     onClick = playerConnection::seekToNext,

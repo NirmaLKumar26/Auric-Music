@@ -108,7 +108,9 @@ import nirmal.auric.music.LocalDownloadUtil
 import nirmal.auric.music.LocalPlayerAwareWindowInsets
 import nirmal.auric.music.LocalPlayerConnection
 import nirmal.auric.music.R
+import nirmal.auric.music.ui.component.FullBleedArtwork
 import nirmal.auric.music.ui.component.HeartBurstIcon
+import nirmal.auric.music.constants.FullBleedDetailArtworkKey
 import nirmal.auric.music.constants.HideExplicitKey
 import nirmal.auric.music.db.entities.Playlist
 import nirmal.auric.music.db.entities.PlaylistEntity
@@ -588,17 +590,20 @@ private fun OnlinePlaylistHeader(
     val headerOffset = with(density) {
         -(systemBarsTopPadding + AppBarHeight).roundToPx()
     }
+    val fullBleedArtwork by rememberPreference(FullBleedDetailArtworkKey, true)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
     ) {
-        OnlineBlur(
-            thumbnailUrl = playlist.thumbnail,
-            modifier = Modifier
-                .matchParentSize()
-                .offset { IntOffset(0, headerOffset) }
-        )
+        if (!fullBleedArtwork) {
+            OnlineBlur(
+                thumbnailUrl = playlist.thumbnail,
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset { IntOffset(0, headerOffset) }
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -606,6 +611,10 @@ private fun OnlinePlaylistHeader(
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (fullBleedArtwork) {
+                FullBleedArtwork(imageUrl = playlist.thumbnail)
+                Spacer(Modifier.height(8.dp))
+            } else {
             Spacer(Modifier.height(20.dp)) 
 
             
@@ -630,6 +639,7 @@ private fun OnlinePlaylistHeader(
             }
 
             Spacer(Modifier.height(32.dp))
+            }
 
             
             Row(

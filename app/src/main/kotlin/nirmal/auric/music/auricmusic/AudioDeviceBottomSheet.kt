@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -133,7 +134,8 @@ import androidx.core.content.ContextCompat
 import nirmal.auric.music.R
 import nirmal.auric.music.LocalPlayerConnection
 import nirmal.auric.music.constants.AudioQuality
-import nirmal.auric.music.constants.AudioQualityKey
+import nirmal.auric.music.constants.AudioQualityMobileKey
+import nirmal.auric.music.constants.AudioQualityWifiKey
 import nirmal.auric.music.utils.rememberEnumPreference
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -847,9 +849,13 @@ fun VolumeControlRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AudioQualitySelector(context: Context) {
+    val metered = remember {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+            ?.isActiveNetworkMetered == true
+    }
     val (audioQuality, onAudioQualityChange) = rememberEnumPreference(
-        key = AudioQualityKey,
-        defaultValue = AudioQuality.OPUS
+        key = if (metered) AudioQualityMobileKey else AudioQualityWifiKey,
+        defaultValue = if (metered) AudioQuality.MEDIUM else AudioQuality.HIGH
     )
 
     Column(
@@ -864,12 +870,11 @@ fun AudioQualitySelector(context: Context) {
                 .fillMaxWidth()
         )
 
-        val options = listOf(
-            "Opus"
-        )
+        val options = listOf("High", "Medium", "Low")
         val selectedIndex = when (audioQuality) {
-            AudioQuality.OPUS -> 0
-            else -> 0
+            AudioQuality.HIGH, AudioQuality.OPUS -> 0
+            AudioQuality.MEDIUM -> 1
+            AudioQuality.LOW -> 2
         }
 
         androidx.compose.foundation.layout.FlowRow(
@@ -885,8 +890,9 @@ fun AudioQualitySelector(context: Context) {
                     checked = selectedIndex == index,
                     onCheckedChange = {
                         val newQuality = when (index) {
-                            0 -> AudioQuality.OPUS
-                            else -> AudioQuality.OPUS
+                            0 -> AudioQuality.HIGH
+                            1 -> AudioQuality.MEDIUM
+                            else -> AudioQuality.LOW
                         }
                         onAudioQualityChange(newQuality)
                         applyAudioQuality(context, newQuality)

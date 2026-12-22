@@ -122,20 +122,18 @@ highlightKey: String? = null) {
         )
         Text(
             text = stringResource(R.string.settings),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.SemiBold
-            ),
+            style = MaterialTheme.typography.displayLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 16.dp)
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp)
         )
 
         if (searchQuery.isBlank()) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
                     .clickable { navController.navigate("settings/account") },
             ) {
                 Row(
@@ -201,10 +199,16 @@ highlightKey: String? = null) {
                     }
                 }
             },
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+                .padding(start = 20.dp, end = 20.dp, bottom = 4.dp)
         )
 
         val itemsList = buildList {

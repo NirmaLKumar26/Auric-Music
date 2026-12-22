@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
+import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import kotlinx.coroutines.flow.combine
@@ -29,6 +30,7 @@ import nirmal.auric.music.constants.HideYoutubeShortsKey
 import nirmal.auric.music.constants.InnerTubeCookieKey
 import nirmal.auric.music.constants.AccountChannelHandleKey
 import nirmal.auric.music.constants.AccountEmailKey
+import nirmal.auric.music.constants.PreferredHomeLanguageCodesKey
 import nirmal.auric.music.constants.QuickPicks
 import nirmal.auric.music.constants.QuickPicksKey
 import nirmal.auric.music.db.MusicDatabase
@@ -39,7 +41,11 @@ import nirmal.auric.music.db.entities.SpeedDialItem
 import nirmal.auric.music.extensions.filterVideoSongs
 import nirmal.auric.music.extensions.toEnum
 import nirmal.auric.music.models.SimilarRecommendation
+import nirmal.auric.music.saavn.toAlbumItem
+import nirmal.auric.music.saavn.toArtistItem
 import nirmal.auric.music.saavn.toPlaylistItem
+import nirmal.auric.music.saavn.toSongItem
+import nirmal.auric.music.ui.screens.HomeLanguage
 import nirmal.auric.music.utils.SyncUtils
 import nirmal.auric.music.utils.AccountPreferenceResolver
 import nirmal.auric.music.utils.dataStore
@@ -60,6 +66,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import java.time.LocalDate
@@ -101,6 +108,10 @@ class HomeViewModel @Inject constructor(
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val saavnTrending = MutableStateFlow<List<PlaylistItem>>(emptyList())
+    /** True when home suggestions must come only from the chosen content languages. */
+    val languageFilterActive = MutableStateFlow(false)
+    val languageShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    private var languageShelfJob: Job? = null
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
     private var secondaryHomeLoadJob: Job? = null
@@ -423,31 +434,101 @@ class HomeViewModel @Inject constructor(
     }
 
     
+    private data class LanguageShelfQuery(
+        val title: (HomeLanguage) -> String,
+        val query: (HomeLanguage) -> String,
+        val filter: YouTube.SearchFilter,
+    )
+
+    private val languageShelfQueries = listOf(
+        LanguageShelfQuery({ "${it.title} songs" }, { it.searchQuery }, YouTube.SearchFilter.FILTER_SONG),
+        LanguageShelfQuery({ "${it.title} hits" }, { "${it.title} hits" }, YouTube.SearchFilter.FILTER_SONG),
+        LanguageShelfQuery({ "${it.title} albums" }, { "${it.title} albums" }, YouTube.SearchFilter.FILTER_ALBUM),
+        LanguageShelfQuery({ "${it.title} artists" }, { "${it.title} artists" }, YouTube.SearchFilter.FILTER_ARTIST),
+        LanguageShelfQuery({ "${it.title} new releases" }, { "${it.title} new albums" }, YouTube.SearchFilter.FILTER_ALBUM),
+        LanguageShelfQuery({ "${it.title} playlists" }, { "${it.title} playlists" }, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST),
+        LanguageShelfQuery({ "${it.title} mixes" }, { "${it.title} radio" }, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST),
+    )
+
+    private fun refreshLanguageShelves(codes: Set<String>) {
+        languageFilterActive.value = codes.isNotEmpty()
+        languageShelfJob?.cancel()
+        if (codes.isEmpty()) {
+            languageShelves.value = emptyList()
+            return
+        }
+        val languages = HomeLanguage.All.filter { it.code in codes }
+        languageShelfJob = viewModelScope.launch(Dispatchers.IO) {
+            val sections = coroutineScope {
+                languages.map { language ->
+                    async {
+                        val seen = mutableSetOf<String>()
+                        languageShelfQueries.map { query ->
+                            async { query to languageShelfItems(query.query(language), query.filter) }
+                        }.awaitAll().mapNotNull { (query, items) ->
+                            val fresh = items.filter { seen.add(it.id) }
+                            fresh.takeIf { it.isNotEmpty() }?.let {
+                                HomePage.Section(
+                                    title = query.title(language),
+                                    label = null,
+                                    thumbnail = null,
+                                    endpoint = null,
+                                    items = it,
+                                )
+                            }
+                        }
+                    }
+                }.awaitAll().flatten()
+            }
+            languageShelves.value = sections
+        }
+    }
+
+    private suspend fun languageShelfItems(query: String, filter: YouTube.SearchFilter): List<YTItem> {
+        val fromYouTube = YouTube.search(query, filter).getOrNull()
+            ?.items
+            .orEmpty()
+            .distinctBy { it.id }
+            .take(RAIL_LIMIT)
+        if (fromYouTube.isNotEmpty()) return fromYouTube
+        val saavn = Saavn.search(query).getOrNull() ?: return emptyList()
+        val fallback = when (filter) {
+            YouTube.SearchFilter.FILTER_SONG -> saavn.songs.map { it.toSongItem() }
+            YouTube.SearchFilter.FILTER_ALBUM -> saavn.albums.map { it.toAlbumItem() }
+            YouTube.SearchFilter.FILTER_ARTIST -> saavn.artists.map { it.toArtistItem() }
+            else -> saavn.playlists.map { it.toPlaylistItem() }
+        }
+        return fallback.distinctBy { it.id }.take(RAIL_LIMIT)
+    }
+
     private suspend fun loadNetworkDataPhase() {
+        val preferredLanguages = context.dataStore.get(PreferredHomeLanguageCodesKey, emptySet<String>())
+        if (preferredLanguages.isNotEmpty()) {
+            refreshLanguageShelves(preferredLanguages)
+            return
+        }
+        languageFilterActive.value = false
+        languageShelves.value = emptyList()
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
 
-        YouTube.home().onSuccess { page ->
-            homePage.value = page.copy(
-                sections = page.sections.mapNotNull { section ->
-                    val filteredItems = section.items
-                        .filterExplicit(hideExplicit)
-                        .filterVideoSongs(hideVideoSongs)
-                        .filterYoutubeShorts(hideYoutubeShorts)
-                        .take(RAIL_LIMIT)
-                    if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
-                }.take(HOME_SECTIONS_LIMIT)
-            )
-        }.onFailure { reportException(it) }
-
-        allYtItems.value = homePage.value?.sections?.flatMap { it.items }.orEmpty()
-
         coroutineScope {
-            if (YouTube.cookie != null) {
-                launch { loadAccountPlaylists() }
+            val home = async {
+                YouTube.home().onSuccess { page ->
+                    homePage.value = page.copy(
+                        sections = page.sections.mapNotNull { section ->
+                            val filteredItems = section.items
+                                .filterExplicit(hideExplicit)
+                                .filterVideoSongs(hideVideoSongs)
+                                .filterYoutubeShorts(hideYoutubeShorts)
+                                .take(RAIL_LIMIT)
+                            if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                        }.take(HOME_SECTIONS_LIMIT)
+                    )
+                }.onFailure { reportException(it) }
             }
-            launch {
+            val explore = async {
                 YouTube.explore().onSuccess { page ->
                     explorePage.value = page.copy(
                         newReleaseAlbums = page.newReleaseAlbums.filterExplicit(hideExplicit).take(RAIL_LIMIT),
@@ -455,11 +536,19 @@ class HomeViewModel @Inject constructor(
                     )
                 }.onFailure { reportException(it) }
             }
+            if (YouTube.cookie != null) {
+                launch { loadAccountPlaylists() }
+            }
+            home.await()
+            explore.await()
         }
+
+        allYtItems.value = homePage.value?.sections?.flatMap { it.items }.orEmpty()
 
         secondaryHomeLoadJob?.cancel()
         secondaryHomeLoadJob = viewModelScope.launch(Dispatchers.IO) {
-            yield()
+            // Let the first shelves paint and decode art before the extra requests.
+            delay(350)
             coroutineScope {
                 launch { getDailyDiscover() }
                 launch { getCommunityPlaylists() }
@@ -475,12 +564,16 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun load() {
         isLoading.value = true
-        loadLocalDataPhase()
-        val hasLocal = !quickPicks.value.isNullOrEmpty() ||
-            !keepListening.value.isNullOrEmpty() ||
-            !forgottenFavorites.value.isNullOrEmpty()
-        if (hasLocal) isLoading.value = false
-        loadNetworkDataPhase()
+        coroutineScope {
+            val local = async { runCatching { loadLocalDataPhase() }.onFailure { reportException(it) } }
+            val network = async { runCatching { loadNetworkDataPhase() }.onFailure { reportException(it) } }
+            local.await()
+            val hasLocal = !quickPicks.value.isNullOrEmpty() ||
+                !keepListening.value.isNullOrEmpty() ||
+                !forgottenFavorites.value.isNullOrEmpty()
+            if (hasLocal) isLoading.value = false
+            network.await()
+        }
         isLoading.value = false
     }
 
@@ -587,6 +680,21 @@ class HomeViewModel @Inject constructor(
         
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
+                .map { (try { it[PreferredHomeLanguageCodesKey] } catch (_: Exception) { null }).orEmpty() }
+                .distinctUntilChanged()
+                .collect { codes ->
+                    if (codes.isNotEmpty()) {
+                        refreshLanguageShelves(codes)
+                    } else if (languageFilterActive.value) {
+                        languageFilterActive.value = false
+                        languageShelves.value = emptyList()
+                        load()
+                    }
+                }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.data
                 .map { (try { it[InnerTubeCookieKey] } catch(e: Exception) { null }) }
                 .distinctUntilChanged()
                 .first()
@@ -651,7 +759,7 @@ class HomeViewModel @Inject constructor(
     companion object {
         const val RAIL_LIMIT = 10
         const val SIMILAR_LIMIT = 2
-        const val HOME_SECTIONS_LIMIT = 6
+        const val HOME_SECTIONS_LIMIT = 16
         const val MOOD_LIMIT = 10
     }
 
